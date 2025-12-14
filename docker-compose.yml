@@ -1,0 +1,82 @@
+version: '3.8'
+
+services:
+  # Nginx Load Balancer
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-lb
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      - ./nginx/active.conf:/etc/nginx/nginx.conf
+    networks:
+      - ml-network
+    depends_on:
+      ml-service-blue:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Blue Environment (v1.0.0)
+  ml-service-blue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODEL_VERSION=v1.0.0
+    image: ml-service:v1.0.0
+    container_name: ml-service-blue
+    environment:
+      - MODEL_VERSION=v1.0.0
+      - MODEL_PATH=/app/models/model.pkl
+    volumes:
+      - ./models:/app/models:ro
+    networks:
+      - ml-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    labels:
+      - "deployment=blue"
+      - "version=v1.0.0"
+
+  # Green Environment (v1.1.0)
+  ml-service-green:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - MODEL_VERSION=v1.1.0
+    image: ml-service:v1.1.0
+    container_name: ml-service-green
+    environment:
+      - MODEL_VERSION=v1.1.0
+      - MODEL_PATH=/app/models/model.pkl
+    volumes:
+      - ./models:/app/models:ro
+    networks:
+      - ml-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    labels:
+      - "deployment=green"
+      - "version=v1.1.0"
+
+networks:
+  ml-network:
+    name: ml-deployment-network
+    driver: bridge

@@ -146,13 +146,17 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: production
     
+    env:
+      CLOUD_TOKEN: ${{ secrets.CLOUD_TOKEN }}
+      CLOUD_DEPLOY_URL: ${{ secrets.CLOUD_DEPLOY_URL }}
+    
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
       
       - name: Deploy notification
         run: |
-          echo "🚀 Deploying version ${{ needs.build.outputs.version }}"
+          echo "Deploying version ${{ needs.build.outputs.version }}"
           echo "Image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.version }}"
       
       # Вариант A: Deploy через SSH
@@ -170,15 +174,15 @@ jobs:
       
       # Вариант B: Deploy через API облачного провайдера
       - name: Deploy via Cloud API
-        if: ${{ secrets.CLOUD_TOKEN != '' }}
+        if: env.CLOUD_TOKEN != ''
         run: |
-          curl -X POST "${{ secrets.CLOUD_DEPLOY_URL }}" \
-            -H "Authorization: Bearer ${{ secrets.CLOUD_TOKEN }}" \
+          curl -X POST "$CLOUD_DEPLOY_URL" \
+            -H "Authorization: Bearer $CLOUD_TOKEN" \
             -H "Content-Type: application/json" \
             -d '{
               "image": "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.build.outputs.version }}",
               "version": "${{ needs.build.outputs.version }}"
-            }' || echo "Cloud deploy skipped (no CLOUD_TOKEN)"
+            }'
       
       # Симуляция деплоя для демонстрации
       - name: Simulate deployment
@@ -204,21 +208,24 @@ jobs:
     needs: deploy
     if: always() && needs.deploy.result == 'success'
     
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+    
     steps:
       - name: Wait for deployment
         run: sleep 30
       
       - name: Health check
-        if: ${{ secrets.APP_URL != '' }}
+        if: env.APP_URL != ''
         run: |
           MAX_RETRIES=5
           RETRY=0
           
           while [ $RETRY -lt $MAX_RETRIES ]; do
-            RESPONSE=$(curl -s "${{ secrets.APP_URL }}/health" || echo "failed")
+            RESPONSE=$(curl -s "$APP_URL/health" || echo "failed")
             
             if echo "$RESPONSE" | grep -q '"status":"ok"'; then
-              echo "✅ Health check passed!"
+              echo "Health check passed!"
               echo "Response: $RESPONSE"
               exit 0
             fi
@@ -228,16 +235,16 @@ jobs:
             sleep 10
           done
           
-          echo "❌ Health check failed after $MAX_RETRIES attempts"
+          echo "Health check failed after $MAX_RETRIES attempts"
           exit 1
       
       - name: Health check (simulation)
-        if: ${{ secrets.APP_URL == '' }}
+        if: env.APP_URL == ''
         run: |
           echo "=========================================="
           echo "HEALTH CHECK SIMULATION"
           echo "=========================================="
-          echo "Would check: \${{ secrets.APP_URL }}/health"
+          echo "Would check: APP_URL/health"
           echo "To enable, set APP_URL secret"
           echo "=========================================="
 
@@ -253,7 +260,7 @@ jobs:
     steps:
       - name: Trigger rollback
         run: |
-          echo "⚠️ Deployment failed health checks!"
+          echo "Deployment failed health checks!"
           echo "Initiating rollback..."
           
           # В реальном сценарии здесь будет откат:
